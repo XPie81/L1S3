@@ -29,7 +29,7 @@ namespace DataAccess
         {
             var idx = _items.FindIndex(i => i.Id == item.Id);
             if (idx >= 0) _items[idx] = item;
-            else throw new InvalidOperationException("Item not found");
+            else throw new InvalidOperationException("Предмет не найден.");
         }
 
         public void Delete(Guid id)
