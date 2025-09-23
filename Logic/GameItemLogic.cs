@@ -14,24 +14,48 @@ namespace Logic
             _repo = repo;
         }
 
+        /// <summary>
+        /// Возвращает все предметы
+        /// </summary>
         public IEnumerable<GameItem> GetAll() => _repo.GetAll();
 
+        /// <summary>
+        /// Возвращает предмет по идентификатору
+        /// </summary>
+        /// <param name="id">Уникальный идентификатор</param>
+        /// <returns>Предмет или null, если не найден</returns>
         public GameItem? Get(Guid id) => _repo.GetById(id);
 
+        /// <summary>
+        /// Добавляет новый предмет с проверкой данных
+        /// </summary>
+        /// <param name="item">Предмет</param>
         public void Add(GameItem item)
         {
             Validate(item);
             _repo.Add(item);
         }
 
+        /// <summary>
+        /// Обновляет существующий предмет с проверкой данных
+        /// </summary>
+        /// <param name="item">Предмет с изменёнными данными</param>
         public void Update(GameItem item)
         {
             Validate(item);
             _repo.Update(item);
         }
 
+        /// <summary>
+        /// Удаляет предмет по Id
+        /// </summary>
+        /// <param name="id">Уникальный идентификатор</param>
         public void Delete(Guid id) => _repo.Delete(id);
 
+        /// <summary>
+        /// Группирует предметы по типу
+        /// </summary>
+        /// <returns>Словарь: тип → список предметов</returns>
         public IDictionary<string, List<GameItem>> GroupByType()
         {
             return _repo.GetAll()
@@ -39,16 +63,28 @@ namespace Logic
                         .ToDictionary(g => g.Key, g => g.ToList());
         }
 
+        /// <summary>
+        /// Возвращает предметы с редкостью не ниже указанной
+        /// </summary>
+        /// <param name="minRarity">Минимальная редкость</param>
         public IEnumerable<GameItem> GetByMinRarity(int minRarity)
         {
             return _repo.GetAll().Where(i => i.Rarity >= minRarity);
         }
 
+        /// <summary>
+        /// Считает общую стоимость предметов в инвентаре
+        /// </summary>
+        /// <returns>Общую стоимость инвентаря</returns>
         public decimal TotalInventoryValue()
         {
             return _repo.GetAll().Sum(i => i.Price * i.Quantity);
         }
 
+        /// <summary>
+        /// Проверяет корректность данных предмета
+        /// </summary>
+        /// <param name="item">Предмет</param>
         private void Validate(GameItem item)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
