@@ -1,6 +1,5 @@
 ﻿using DataAccess;
 using Logic;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Model;
 using System;
@@ -26,39 +25,23 @@ class Program
 
             if (choice == "1")
             {
-                // Сначала создаем БД через EF Core
-                Console.WriteLine("Создаем БД через EF Core...");
-                var optionsBuilder = new DbContextOptionsBuilder<DBContext>();
-                optionsBuilder.UseSqlServer(connStr);
-                var context = new DBContext(optionsBuilder.Options);
-                context.Database.EnsureCreated(); // Явно создаем БД
-
+                Console.WriteLine("Используется Entity Framework Core");
+                var context = new DBContext();
+                context.Database.EnsureCreated();
                 repo = new EfGameItemRepository(context);
                 logic = new GameItemLogic(repo);
-                Console.WriteLine("Используется Entity Framework Core");
             }
             else
             {
-                // Dapper - сначала гарантируем создание БД через EF
-                Console.WriteLine("Используется Dapper (создаем БД через EF Core)...");
-
-                // Создаем БД через EF Core
-                var optionsBuilder = new DbContextOptionsBuilder<DBContext>();
-                optionsBuilder.UseSqlServer(connStr);
-                var context = new DBContext(optionsBuilder.Options);
-                context.Database.EnsureCreated(); // Явно создаем БД
-
-                // Теперь используем Dapper
+                Console.WriteLine("Используется Dapper");
                 repo = new DapperGameItemRepository(connStr);
                 logic = new GameItemLogic(repo);
             }
 
-            // Проверяем подключение
             Console.WriteLine("Проверяем подключение...");
             var items = logic.GetAll();
             Console.WriteLine($"Успешно! Загружено {items.Count()} предметов");
 
-            // Добавляем тестовые данные если таблица пуста
             if (!items.Any())
             {
                 Console.WriteLine("Добавляем тестовые данные...");
@@ -89,28 +72,86 @@ class Program
                         case "2":
                             Console.Clear();
                             var ni = new GameItem();
-                            Console.Write("Имя: "); ni.Name = Console.ReadLine() ?? "";
-                            Console.Write("Тип: "); ni.Type = Console.ReadLine() ?? "";
-                            Console.Write("Редкость (1..5): "); ni.Rarity = int.Parse(Console.ReadLine() ?? "1");
-                            Console.Write("Количество: "); ni.Quantity = int.Parse(Console.ReadLine() ?? "0");
-                            Console.Write("Цена: "); ni.Price = decimal.Parse(Console.ReadLine() ?? "0");
-                            Console.Write("Описание: "); ni.Description = Console.ReadLine() ?? "";
+
+                            Console.Write("Имя: ");
+                            ni.Name = Console.ReadLine() ?? "";
+
+                            Console.Write("Тип: ");
+                            ni.Type = Console.ReadLine() ?? "";
+
+                            // Валидация редкости
+                            ni.Rarity = ReadValidatedInt("Редкость (1..5): ", 1, 5);
+
+                            // Валидация количества
+                            ni.Quantity = ReadValidatedInt("Количество: ", 0, 1000000);
+
+                            // Валидация цены
+                            ni.Price = ReadValidatedDecimal("Цена: ", 0, 1000000);
+
+                            Console.Write("Описание: ");
+                            ni.Description = Console.ReadLine() ?? "";
+
                             logic.Add(ni);
                             Console.WriteLine("Добавлено.");
                             break;
 
                         case "3":
-                            Console.Write("\nВведите айди для изменения: "); var idStr = Console.ReadLine();
+                            Console.Write("\nВведите айди для изменения: ");
+                            var idStr = Console.ReadLine();
                             if (Guid.TryParse(idStr, out var idEdit))
                             {
                                 var existing = logic.Get(idEdit);
-                                if (existing == null) { Console.WriteLine("Не найдено."); break; }
-                                Console.Write($"Имя ({existing.Name}): "); var n = Console.ReadLine(); if (!string.IsNullOrEmpty(n)) existing.Name = n;
-                                Console.Write($"Тип ({existing.Type}): "); var t = Console.ReadLine(); if (!string.IsNullOrEmpty(t)) existing.Type = t;
-                                Console.Write($"Редкость ({existing.Rarity}): "); var rStr = Console.ReadLine(); if (int.TryParse(rStr, out var rr)) existing.Rarity = rr;
-                                Console.Write($"Количество ({existing.Quantity}): "); var qStr = Console.ReadLine(); if (int.TryParse(qStr, out var qq)) existing.Quantity = qq;
-                                Console.Write($"Цена ({existing.Price}): "); var pStr = Console.ReadLine(); if (decimal.TryParse(pStr, out var pp)) existing.Price = pp;
-                                Console.Write($"Описание ({existing.Description}): "); var d = Console.ReadLine(); if (!string.IsNullOrEmpty(d)) existing.Description = d;
+                                if (existing == null)
+                                {
+                                    Console.WriteLine("Не найдено.");
+                                    break;
+                                }
+
+                                Console.Write($"Имя ({existing.Name}): ");
+                                var n = Console.ReadLine();
+                                if (!string.IsNullOrEmpty(n)) existing.Name = n;
+
+                                Console.Write($"Тип ({existing.Type}): ");
+                                var t = Console.ReadLine();
+                                if (!string.IsNullOrEmpty(t)) existing.Type = t;
+
+                                // Валидация редкости
+                                Console.Write($"Редкость ({existing.Rarity}): ");
+                                var rStr = Console.ReadLine();
+                                if (!string.IsNullOrEmpty(rStr))
+                                {
+                                    if (int.TryParse(rStr, out var rr) && rr >= 1 && rr <= 5)
+                                        existing.Rarity = rr;
+                                    else
+                                        Console.WriteLine("Ошибка: редкость должна быть числом от 1 до 5. Значение не изменено.");
+                                }
+
+                                // Валидация количества
+                                Console.Write($"Количество ({existing.Quantity}): ");
+                                var qStr = Console.ReadLine();
+                                if (!string.IsNullOrEmpty(qStr))
+                                {
+                                    if (int.TryParse(qStr, out var qq) && qq >= 0)
+                                        existing.Quantity = qq;
+                                    else
+                                        Console.WriteLine("Ошибка: количество должно быть неотрицательным числом. Значение не изменено.");
+                                }
+
+                                // Валидация цены
+                                Console.Write($"Цена ({existing.Price}): ");
+                                var pStr = Console.ReadLine();
+                                if (!string.IsNullOrEmpty(pStr))
+                                {
+                                    if (decimal.TryParse(pStr, out var pp) && pp >= 0)
+                                        existing.Price = pp;
+                                    else
+                                        Console.WriteLine("Ошибка: цена должна быть неотрицательным числом. Значение не изменено.");
+                                }
+
+                                Console.Write($"Описание ({existing.Description}): ");
+                                var d = Console.ReadLine();
+                                if (!string.IsNullOrEmpty(d)) existing.Description = d;
+
                                 logic.Update(existing);
                                 Console.WriteLine("Обновлено.");
                             }
@@ -143,12 +184,9 @@ class Program
 
                         case "6":
                             Console.Clear();
-                            Console.Write("Введите редкость (1-5): ");
-                            if (int.TryParse(Console.ReadLine(), out var mr))
-                            {
-                                foreach (var it in logic.GetByMinRarity(mr))
-                                    Console.WriteLine($"{it.Name} | R{it.Rarity}");
-                            }
+                            var minRarity = ReadValidatedInt("Введите редкость (1-5): ", 1, 5);
+                            foreach (var it in logic.GetByMinRarity(minRarity))
+                                Console.WriteLine($"{it.Name} | R{it.Rarity}");
                             break;
 
                         case "7":
@@ -210,7 +248,7 @@ class Program
     {
         var masterConnStr = connectionString.Replace("LabGameItemsDb", "master");
 
-        using (var conn = new SqlConnection(masterConnStr))
+        using (var conn = new Microsoft.Data.SqlClient.SqlConnection(masterConnStr))
         {
             conn.Open();
 
@@ -221,10 +259,48 @@ class Program
                     DROP DATABASE LabGameItemsDb;
                 END";
 
-            using (var command = new SqlCommand(sql, conn))
+            using (var command = new Microsoft.Data.SqlClient.SqlCommand(sql, conn))
             {
                 command.ExecuteNonQuery();
             }
+        }
+    }
+
+    /// <summary>
+    /// Читает и проверяет целое число с заданным диапазоном
+    /// </summary>
+    private static int ReadValidatedInt(string prompt, int minValue, int maxValue)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            var input = Console.ReadLine();
+
+            if (int.TryParse(input, out int result) && result >= minValue && result <= maxValue)
+            {
+                return result;
+            }
+
+            Console.WriteLine($"Ошибка: введите целое число от {minValue} до {maxValue}");
+        }
+    }
+
+    /// <summary>
+    /// Читает и проверяет десятичное число с заданным диапазоном
+    /// </summary>
+    private static decimal ReadValidatedDecimal(string prompt, decimal minValue, decimal maxValue)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            var input = Console.ReadLine();
+
+            if (decimal.TryParse(input, out decimal result) && result >= minValue && result <= maxValue)
+            {
+                return result;
+            }
+
+            Console.WriteLine($"Ошибка: введите число от {minValue} до {maxValue}");
         }
     }
 }

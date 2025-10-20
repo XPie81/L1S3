@@ -12,28 +12,23 @@ namespace DataAccess
     {
         private readonly string _connectionString;
 
-        /// <summary>
-        /// Инициализирует новый экземпляр репозитория Dapper.
-        /// </summary>
-        /// <param name="connectionString">Строка подключения к базе данных.</param>
         public DapperGameItemRepository(string connectionString)
         {
             _connectionString = connectionString;
+            EnsureDatabaseAndTableCreated();
         }
 
         /// <summary>
-        /// Создает и возвращает соединение с базой данных.
+        /// Создает базу данных и таблицу, если они не существуют
         /// </summary>
-        /// <returns>Экземпляр соединения с БД.</returns>
-        private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
-
-        /// <summary>
-        /// Создает таблицу при первом обращении к БД
-        /// </summary>
-        private void EnsureTableOnFirstAccess()
+        private void EnsureDatabaseAndTableCreated()
         {
             try
             {
+                // Сначала создаем БД если ее нет
+                CreateDatabaseIfNotExists();
+
+                // Затем создаем таблицу если ее нет
                 using var conn = CreateConnection();
                 conn.Open();
 
@@ -53,13 +48,35 @@ namespace DataAccess
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException($"Не удалось создать таблицу: {ex.Message}");
+                throw new InvalidOperationException($"Не удалось создать БД и таблицу: {ex.Message}");
             }
         }
 
+        /// <summary>
+        /// Создает базу данных если она не существует
+        /// </summary>
+        private void CreateDatabaseIfNotExists()
+        {
+            // Подключаемся к master базе данных
+            var masterConnStr = _connectionString.Replace("LabGameItemsDb", "master");
+
+            using var conn = new SqlConnection(masterConnStr);
+            conn.Open();
+
+            var sql = @"
+                IF NOT EXISTS (SELECT name FROM sys.databases WHERE name = 'LabGameItemsDb')
+                BEGIN
+                    CREATE DATABASE LabGameItemsDb;
+                END";
+
+            conn.Execute(sql);
+        }
+
+        private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
+
+        // Остальные методы остаются без изменений...
         public IEnumerable<GameItem> GetAll()
         {
-            EnsureTableOnFirstAccess();
             using var conn = CreateConnection();
             conn.Open();
             var sql = "SELECT * FROM GameItems";
@@ -68,7 +85,6 @@ namespace DataAccess
 
         public GameItem? GetById(Guid id)
         {
-            EnsureTableOnFirstAccess();
             using var conn = CreateConnection();
             conn.Open();
             var sql = "SELECT TOP 1 * FROM GameItems WHERE Id = @Id";
@@ -77,7 +93,6 @@ namespace DataAccess
 
         public void Add(GameItem item)
         {
-            EnsureTableOnFirstAccess();
             if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
             using var conn = CreateConnection();
             conn.Open();
@@ -88,7 +103,6 @@ namespace DataAccess
 
         public void Update(GameItem item)
         {
-            EnsureTableOnFirstAccess();
             using var conn = CreateConnection();
             conn.Open();
             var sql = @"UPDATE GameItems SET Name = @Name, Type = @Type, Rarity = @Rarity, 
@@ -100,7 +114,6 @@ namespace DataAccess
 
         public void Delete(Guid id)
         {
-            EnsureTableOnFirstAccess();
             using var conn = CreateConnection();
             conn.Open();
             var sql = "DELETE FROM GameItems WHERE Id = @Id";

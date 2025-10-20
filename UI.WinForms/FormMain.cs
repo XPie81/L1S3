@@ -33,7 +33,6 @@ namespace UI.WinForms
 
         private void InitializeComponents()
         {
-            // Верхняя панель выбора репозитория
             repoCombo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -77,7 +76,6 @@ namespace UI.WinForms
             });
             topPanel.Controls.Add(topFlow);
 
-            // Основная таблица - теперь она будет занимать всё доступное пространство
             _grid = new DataGridView
             {
                 Dock = DockStyle.Fill,
@@ -94,7 +92,6 @@ namespace UI.WinForms
             };
             _grid.DataBindingComplete += Grid_DataBindingComplete;
 
-            // Нижняя панель с кнопками
             var addBtn = new Button { Text = "Добавить", AutoSize = true };
             addBtn.Click += AddBtn_Click;
 
@@ -139,10 +136,9 @@ namespace UI.WinForms
             });
             bottomPanel.Controls.Add(bottomFlow);
 
-            // Правильный порядок добавления контролов
-            Controls.Add(_grid);      // Сначала таблица (займет всё пространство)
-            Controls.Add(topPanel);   // Затем верхняя панель (прижмется к верху)
-            Controls.Add(bottomPanel);// Затем нижняя панель (прижмется к низу)
+            Controls.Add(_grid);      
+            Controls.Add(topPanel);   
+            Controls.Add(bottomPanel);
 
             SetControlsEnabled(false);
         }
@@ -159,10 +155,8 @@ namespace UI.WinForms
 
                 if (selected == "EF Core")
                 {
-                    var optionsBuilder = new DbContextOptionsBuilder<DBContext>();
-                    optionsBuilder.UseSqlServer(connStr);
-
-                    var context = new DBContext(optionsBuilder.Options);
+                    // Для EF создаем контекст и БД
+                    var context = new DBContext();
                     context.Database.EnsureCreated();
 
                     var repo = new EfGameItemRepository(context);
@@ -170,16 +164,27 @@ namespace UI.WinForms
                 }
                 else // Dapper
                 {
-                    var optionsBuilder = new DbContextOptionsBuilder<DBContext>();
-                    optionsBuilder.UseSqlServer(connStr);
-                    var context = new DBContext(optionsBuilder.Options);
-                    context.Database.EnsureCreated();
-
+                    // Для Dapper БД создается автоматически в конструкторе репозитория
                     var repo = new DapperGameItemRepository(connStr);
                     _logic = new GameItemLogic(repo);
                 }
 
-                MessageBox.Show($"Подключение успешно через {selected}. Теперь можно работать с данными.", "Успех",
+                // Проверяем подключение и добавляем тестовые данные если таблица пуста
+                var items = _logic.GetAll().ToList();
+                if (!items.Any())
+                {
+                    // Добавляем тестовые данные
+                    _logic.Add(new GameItem { Name = "Короткий меч", Type = "Оружие", Rarity = 2, Price = 10.5m, Quantity = 3 });
+                    _logic.Add(new GameItem { Name = "Зелье здоровья", Type = "Используемое", Rarity = 1, Price = 2.0m, Quantity = 10 });
+
+                    // Обновляем список items после добавления
+                    items = _logic.GetAll().ToList();
+
+                    MessageBox.Show("База данных пуста. Добавлены тестовые данные.",
+                                  "Тестовые данные", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+
+                MessageBox.Show($"Подключение успешно через {selected}. Загружено {items.Count} предметов.", "Успех",
                               MessageBoxButtons.OK, MessageBoxIcon.Information);
 
                 repoCombo.Enabled = false;
