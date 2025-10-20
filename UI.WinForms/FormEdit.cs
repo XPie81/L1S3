@@ -26,6 +26,10 @@ namespace UI.WinForms
             if (item != null) FillFromItem(item);
         }
 
+        /// <summary>
+        /// Создаёт и размещает элементы интерфейса (поля, кнопки, метки).
+        /// Здесь полностью описана форма: таблица, кнопки, поля для ввода.
+        /// </summary>
         private void InitializeComponents()
         {
             var lblName = new Label { Text = "Название", AutoSize = true };
@@ -67,6 +71,11 @@ namespace UI.WinForms
             Controls.Add(panel);
         }
 
+        /// <summary>
+        /// Заполняет элементы управления значениями из существующего предмета.
+        /// Используется только при редактировании.
+        /// </summary>
+        /// <param name="item">Предмет, данные которого будут показаны в форме</param>
         private void FillFromItem(GameItem item)
         {
             nameBox.Text = item.Name;

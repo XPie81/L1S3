@@ -14,7 +14,11 @@ namespace UI.WinForms
 		private BindingList<GameItem> _bindingList;
 		private bool _columnsConfigured;
 
-		public FormMain(GameItemLogic logic)
+        /// <summary>
+        /// Конструктор главной формы.
+        /// Инициализирует компоненты формы и подключает бизнес-логику.
+        /// </summary>
+        public FormMain(GameItemLogic logic)
 		{
 			_logic = logic;
 			Text = "Игровые предметы";
@@ -28,7 +32,7 @@ namespace UI.WinForms
 			LoadData();
 		}
 
-		private void InitializeComponents()
+        private void InitializeComponents()
 		{
 			_grid = new DataGridView
 			{
@@ -79,7 +83,11 @@ namespace UI.WinForms
 			Controls.Add(panel);
 		}
 
-		private void LoadData()
+
+        /// <summary>
+        /// Загружает все предметы из логики и выводит их в таблицу DataGridView.
+        /// </summary>
+        private void LoadData()
 		{
 			var list = _logic.GetAll().ToList();
 			_bindingList = new BindingList<GameItem>(list);
