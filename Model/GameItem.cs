@@ -2,7 +2,7 @@
 
 namespace Model
 {
-    public class GameItem
+    public class GameItem : IDomainObject;
     {
         public Guid Id { get; set; } = Guid.NewGuid(); // Идентификатор
         public string Name { get; set; } = string.Empty; // Название предмета

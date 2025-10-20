@@ -11,9 +11,6 @@ namespace Logic
     /// </summary>
     public interface IDomainObject
     {
-        /// <summary>
-        /// Уникальный идентификатор объекта.
-        /// </summary>
         Guid Id { get; set; }
     }
 }

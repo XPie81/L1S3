@@ -5,7 +5,7 @@ namespace Model
 {
     public class GameItem : IDomainObject
     {
-        public Guid Id { get; set; } = Guid.NewGuid(); // Идентификатор предмета
+        public Guid Id { get; set; } = Guid.NewGuid(); // Идентификатор
         public string Name { get; set; } = string.Empty; // Название предмета
         public string Type { get; set; } = string.Empty; // Тип предмета
         public int Rarity { get; set; } = 1; // Редкость предмета (1-5)

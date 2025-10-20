@@ -86,11 +86,6 @@ namespace UI.WinForms
             descBox.Text = item.Description;
         }
 
-        private void InitializeComponent()
-        {
-
-        }
-
         private void OkBtn_Click(object? sender, EventArgs e)
         {
             if (string.IsNullOrWhiteSpace(nameBox.Text))

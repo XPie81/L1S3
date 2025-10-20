@@ -1,8 +1,9 @@
-﻿using System;
-using DataAccess;
+﻿using DataAccess;
 using Logic;
-using Model;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Model;
+using System;
 using System.Linq;
 
 class Program
@@ -13,55 +14,64 @@ class Program
         Console.WriteLine("1 - Entity Framework");
         Console.WriteLine("2 - Dapper");
         Console.Write("Ваш выбор: ");
-        var repoChoice = Console.ReadLine();
 
-        IRepository<GameItem> repo = null;
-        GameItemLogic logic = null;
+        var choice = Console.ReadLine();
 
         try
         {
-            if (repoChoice == "1")
+            string connStr = @"Server=(LocalDB)\MSSQLLocalDB;Database=LabGameItemsDb;Trusted_Connection=True;TrustServerCertificate=True;";
+
+            IRepository<GameItem> repo;
+            GameItemLogic logic;
+
+            if (choice == "1")
             {
-                // EF Core репозиторий
-                var connStr = @"Data Source=.\SQLEXPRESS;Initial Catalog=LabGameItemsDb;Integrated Security=True;TrustServerCertificate=true";
+                // Сначала создаем БД через EF Core
+                Console.WriteLine("Создаем БД через EF Core...");
                 var optionsBuilder = new DbContextOptionsBuilder<DBContext>();
                 optionsBuilder.UseSqlServer(connStr);
-
                 var context = new DBContext(optionsBuilder.Options);
+                context.Database.EnsureCreated(); // Явно создаем БД
+
                 repo = new EfGameItemRepository(context);
                 logic = new GameItemLogic(repo);
                 Console.WriteLine("Используется Entity Framework Core");
             }
-            else if (repoChoice == "2")
-            {
-                // Dapper репозиторий
-                var connStr = @"Data Source=.\SQLEXPRESS;Initial Catalog=LabGameItemsDb;Integrated Security=True;TrustServerCertificate=true";
-                repo = new DapperGameItemRepository(connStr);
-                logic = new GameItemLogic(repo);
-                Console.WriteLine("Используется Dapper");
-            }
             else
             {
-                Console.WriteLine("Неверный выбор. Используется Entity Framework по умолчанию.");
-                var connStr = @"Server=(localdb)\MSSQLLocalDB;Database=LabGameItemsDb;Trusted_Connection=True;";
+                // Dapper - сначала гарантируем создание БД через EF
+                Console.WriteLine("Используется Dapper (создаем БД через EF Core)...");
+
+                // Создаем БД через EF Core
                 var optionsBuilder = new DbContextOptionsBuilder<DBContext>();
                 optionsBuilder.UseSqlServer(connStr);
-
                 var context = new DBContext(optionsBuilder.Options);
-                repo = new EfGameItemRepository(context);
+                context.Database.EnsureCreated(); // Явно создаем БД
+
+                // Теперь используем Dapper
+                repo = new DapperGameItemRepository(connStr);
                 logic = new GameItemLogic(repo);
             }
 
-            if (!logic.GetAll().Any())
+            // Проверяем подключение
+            Console.WriteLine("Проверяем подключение...");
+            var items = logic.GetAll();
+            Console.WriteLine($"Успешно! Загружено {items.Count()} предметов");
+
+            // Добавляем тестовые данные если таблица пуста
+            if (!items.Any())
             {
+                Console.WriteLine("Добавляем тестовые данные...");
                 logic.Add(new GameItem { Name = "Короткий меч", Type = "Оружие", Rarity = 2, Price = 10.5m, Quantity = 3 });
                 logic.Add(new GameItem { Name = "Зелье здоровья", Type = "Используемое", Rarity = 1, Price = 2.0m, Quantity = 10 });
+                Console.WriteLine("Тестовые данные добавлены!");
             }
 
             while (true)
             {
-                Console.WriteLine("\n1. Список  2. Добавить  3. Изменить 4. Удалить");
-                Console.WriteLine("5. Группировка по типу  6. Предметы по редкости  7. Цена инвентаря 0. Выход\n");
+                Console.WriteLine("\n1. Список  2. Добавить  3. Изменить  4. Удалить");
+                Console.WriteLine("5. Группировка по типу  6. Предметы по редкости  7. Цена инвентаря");
+                Console.WriteLine("8. Удалить базу данных  0. Выход\n");
                 Console.Write("Выбор: ");
                 var c = Console.ReadLine();
                 if (c == "0") break;
@@ -146,6 +156,33 @@ class Program
                             Console.WriteLine($"Общая стоимость инвентаря: {logic.TotalInventoryValue():C}");
                             break;
 
+                        case "8":
+                            Console.Clear();
+                            Console.WriteLine("ВНИМАНИЕ: Это удалит всю базу данных и все данные!");
+                            Console.Write("Вы уверены? (y/N): ");
+                            var confirm = Console.ReadLine()?.ToLower();
+
+                            if (confirm == "y" || confirm == "yes")
+                            {
+                                try
+                                {
+                                    DeleteDatabase(connStr);
+                                    Console.WriteLine("База данных успешно удалена. Приложение будет закрыто.");
+                                    Console.WriteLine("Запустите приложение снова для создания новой базы данных.");
+                                    Console.ReadKey();
+                                    return;
+                                }
+                                catch (Exception ex)
+                                {
+                                    Console.WriteLine($"Ошибка при удалении базы данных: {ex.Message}");
+                                }
+                            }
+                            else
+                            {
+                                Console.WriteLine("Удаление отменено.");
+                            }
+                            break;
+
                         default:
                             Console.Clear();
                             Console.WriteLine("Неизвестная команда.");
@@ -160,9 +197,34 @@ class Program
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Ошибка подключения к БД: {ex.Message}");
-            Console.WriteLine("Убедитесь, что установлен SQL Server Express LocalDB");
+            Console.WriteLine($"Ошибка подключения: {ex.Message}");
+            Console.WriteLine("Убедитесь, что LocalDB установлен и запущен");
             Console.ReadKey();
+        }
+    }
+
+    /// <summary>
+    /// Удаляет базу данных
+    /// </summary>
+    private static void DeleteDatabase(string connectionString)
+    {
+        var masterConnStr = connectionString.Replace("LabGameItemsDb", "master");
+
+        using (var conn = new SqlConnection(masterConnStr))
+        {
+            conn.Open();
+
+            var sql = @"
+                IF EXISTS (SELECT name FROM sys.databases WHERE name = 'LabGameItemsDb')
+                BEGIN
+                    ALTER DATABASE LabGameItemsDb SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                    DROP DATABASE LabGameItemsDb;
+                END";
+
+            using (var command = new SqlCommand(sql, conn))
+            {
+                command.ExecuteNonQuery();
+            }
         }
     }
 }

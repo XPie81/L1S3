@@ -1,5 +1,4 @@
-﻿using Logic;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Model;
 using System.Collections.Generic;
 using System.Reflection.Emit;
@@ -16,13 +15,9 @@ namespace DataAccess
         /// </summary>
         public DbSet<GameItem> GameItems { get; set; } = null!;
 
-        /// <summary>
-        /// Конструктор с опциями.
-        /// </summary>
-        /// <param name="options">Опции контекста.</param>
         public DBContext(DbContextOptions<DBContext> options) : base(options)
         {
-            Database.EnsureCreated();
+            
         }
 
         /// <summary>

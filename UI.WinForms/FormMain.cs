@@ -1,11 +1,12 @@
+using DataAccess;
+using Logic;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Model;
 using System;
 using System.ComponentModel;
 using System.Linq;
 using System.Windows.Forms;
-using Logic;
-using DataAccess;
-using Microsoft.EntityFrameworkCore;
-using Model;
 
 namespace UI.WinForms
 {
@@ -13,32 +14,30 @@ namespace UI.WinForms
     {
         private ComboBox repoCombo;
         private Button connectBtn;
+        private Button resetBtn;
         private DataGridView _grid;
         private BindingList<GameItem> _bindingList;
         private bool _columnsConfigured;
         private GameItemLogic _logic;
 
-        /// <summary>
-        /// Конструктор главной формы.
-        /// </summary>
         public FormMain()
         {
-            Text = "Инвентарь";
+            InitializeComponents();
+            Text = "Инвентарь - Управление игровыми предметами";
             Width = 1000;
             Height = 600;
             MinimumSize = new System.Drawing.Size(700, 400);
             StartPosition = FormStartPosition.CenterScreen;
             Padding = new Padding(8);
-
-            InitializeComponents();
         }
 
         private void InitializeComponents()
         {
+            // Верхняя панель выбора репозитория
             repoCombo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Margin = new Padding(4)
+                Width = 140
             };
             repoCombo.Items.AddRange(new object[] { "EF Core", "Dapper" });
             repoCombo.SelectedIndex = 0;
@@ -46,29 +45,39 @@ namespace UI.WinForms
             connectBtn = new Button
             {
                 Text = "Подключиться",
-                AutoSize = true,
-                Margin = new Padding(4)
+                AutoSize = true
             };
             connectBtn.Click += ConnectBtn_Click;
 
-            var resetBtn = new Button
+            resetBtn = new Button
             {
                 Text = "Сбросить подключение",
                 AutoSize = true,
-                Margin = new Padding(4),
-                Enabled = false 
+                Enabled = false
             };
             resetBtn.Click += ResetBtn_Click;
 
-            var topPanel = new FlowLayoutPanel
+            var topPanel = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 40,
-                FlowDirection = FlowDirection.LeftToRight,
-                Padding = new Padding(4)
+                Height = 50,
+                Padding = new Padding(8)
             };
-            topPanel.Controls.AddRange(new Control[] { repoCombo, connectBtn, resetBtn }); 
 
+            var topFlow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight
+            };
+            topFlow.Controls.AddRange(new Control[] {
+                new Label { Text = "Режим:", AutoSize = true, Padding = new Padding(0, 6, 0, 0) },
+                repoCombo,
+                connectBtn,
+                resetBtn
+            });
+            topPanel.Controls.Add(topFlow);
+
+            // Основная таблица - теперь она будет занимать всё доступное пространство
             _grid = new DataGridView
             {
                 Dock = DockStyle.Fill,
@@ -80,94 +89,110 @@ namespace UI.WinForms
                 AllowUserToDeleteRows = false,
                 RowHeadersVisible = false,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells,
-                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
+                BackgroundColor = System.Drawing.Color.White
             };
             _grid.DataBindingComplete += Grid_DataBindingComplete;
 
-            var addBtn = new Button { Text = "Добавить", AutoSize = true, Margin = new Padding(4) };
+            // Нижняя панель с кнопками
+            var addBtn = new Button { Text = "Добавить", AutoSize = true };
             addBtn.Click += AddBtn_Click;
 
-            var editBtn = new Button { Text = "Изменить", AutoSize = true, Margin = new Padding(4) };
+            var editBtn = new Button { Text = "Изменить", AutoSize = true };
             editBtn.Click += EditBtn_Click;
 
-            var delBtn = new Button { Text = "Удалить", AutoSize = true, Margin = new Padding(4) };
+            var delBtn = new Button { Text = "Удалить", AutoSize = true };
             delBtn.Click += DelBtn_Click;
 
-            var refreshBtn = new Button { Text = "Обновить", AutoSize = true, Margin = new Padding(4) };
+            var refreshBtn = new Button { Text = "Обновить", AutoSize = true };
             refreshBtn.Click += (s, e) => LoadData();
 
-            var groupBtn = new Button { Text = "Сгруппировать по типу", AutoSize = true, Margin = new Padding(4) };
+            var groupBtn = new Button { Text = "Группировка по типу", AutoSize = true };
             groupBtn.Click += GroupBtn_Click;
 
-            var totalBtn = new Button { Text = "Общая стоимость инвентаря", AutoSize = true, Margin = new Padding(4) };
+            var totalBtn = new Button { Text = "Общая стоимость", AutoSize = true };
             totalBtn.Click += TotalBtn_Click;
 
-            var bottomPanel = new FlowLayoutPanel
+            var deleteDbBtn = new Button
+            {
+                Text = "Удалить БД",
+                AutoSize = true,
+                BackColor = System.Drawing.Color.LightCoral
+            };
+            deleteDbBtn.Click += DeleteDbBtn_Click;
+
+            var bottomPanel = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 44,
-                FlowDirection = FlowDirection.LeftToRight,
-                Padding = new Padding(4),
-                WrapContents = false
+                Height = 50,
+                Padding = new Padding(8)
             };
 
-            bottomPanel.Controls.AddRange(new Control[] { addBtn, editBtn, delBtn, refreshBtn, groupBtn, totalBtn });
+            var bottomFlow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true
+            };
+            bottomFlow.Controls.AddRange(new Control[] {
+                addBtn, editBtn, delBtn, refreshBtn, groupBtn, totalBtn, deleteDbBtn
+            });
+            bottomPanel.Controls.Add(bottomFlow);
 
-            Controls.Add(_grid);
-            Controls.Add(bottomPanel);
-            Controls.Add(topPanel);
+            // Правильный порядок добавления контролов
+            Controls.Add(_grid);      // Сначала таблица (займет всё пространство)
+            Controls.Add(topPanel);   // Затем верхняя панель (прижмется к верху)
+            Controls.Add(bottomPanel);// Затем нижняя панель (прижмется к низу)
 
-            // Блокировка кнопки до подключения
             SetControlsEnabled(false);
         }
 
         /// <summary>
         /// Обработчик кнопки 'Подключиться': выбор сценария работы с БД.
         /// </summary>
-        private void ConnectBtn_Click(object? sender, EventArgs e)
+        private void ConnectBtn_Click(object sender, EventArgs e)
         {
             string selected = repoCombo.SelectedItem.ToString();
             try
             {
+                string connStr = @"Server=(LocalDB)\MSSQLLocalDB;Database=LabGameItemsDb;Trusted_Connection=True;TrustServerCertificate=True;";
+
                 if (selected == "EF Core")
                 {
-                    var connStr = @"Data Source=.\SQLEXPRESS;Initial Catalog=LabGameItemsDb;Integrated Security=True;TrustServerCertificate=true";
                     var optionsBuilder = new DbContextOptionsBuilder<DBContext>();
                     optionsBuilder.UseSqlServer(connStr);
 
                     var context = new DBContext(optionsBuilder.Options);
+                    context.Database.EnsureCreated();
+
                     var repo = new EfGameItemRepository(context);
                     _logic = new GameItemLogic(repo);
                 }
                 else // Dapper
                 {
-                    var connStr = @"Data Source=.\SQLEXPRESS;Initial Catalog=LabGameItemsDb;Integrated Security=True;TrustServerCertificate=true";
+                    var optionsBuilder = new DbContextOptionsBuilder<DBContext>();
+                    optionsBuilder.UseSqlServer(connStr);
+                    var context = new DBContext(optionsBuilder.Options);
+                    context.Database.EnsureCreated();
+
                     var repo = new DapperGameItemRepository(connStr);
                     _logic = new GameItemLogic(repo);
                 }
 
-                MessageBox.Show($"Подключение успешно через {selected}. Теперь можно работать с данными.");
+                MessageBox.Show($"Подключение успешно через {selected}. Теперь можно работать с данными.", "Успех",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-                // Блокировка выбора репозитория после успешного подключения
                 repoCombo.Enabled = false;
                 connectBtn.Enabled = false;
-
-                // Включение кнопки сброса
-                var resetBtn = Controls.OfType<FlowLayoutPanel>()
-                    .Where(p => p.Dock == DockStyle.Top)
-                    .SelectMany(p => p.Controls.OfType<Button>())
-                    .FirstOrDefault(b => b.Text == "Сбросить подключение");
-
-                if (resetBtn != null)
-                    resetBtn.Enabled = true;
+                resetBtn.Enabled = true;
 
                 SetControlsEnabled(true);
                 LoadData();
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Ошибка при подключении: {ex.Message}");
+                MessageBox.Show($"Ошибка при подключении: {ex.Message}\n\nУбедитесь, что LocalDB установлен и запущен.",
+                              "Ошибка подключения", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 SetControlsEnabled(false);
             }
         }
@@ -175,43 +200,91 @@ namespace UI.WinForms
         /// <summary>
         /// Сбрасывает подключение и позволяет выбрать другой репозиторий
         /// </summary>
-        private void ResetBtn_Click(object? sender, EventArgs e)
+        private void ResetBtn_Click(object sender, EventArgs e)
         {
             repoCombo.Enabled = true;
             connectBtn.Enabled = true;
-
-            var resetBtn = Controls.OfType<FlowLayoutPanel>()
-                .Where(p => p.Dock == DockStyle.Top)
-                .SelectMany(p => p.Controls.OfType<Button>())
-                .FirstOrDefault(b => b.Text == "Сбросить подключение");
-
-            if (resetBtn != null)
-                resetBtn.Enabled = false;
+            resetBtn.Enabled = false;
 
             SetControlsEnabled(false);
 
             _logic = null;
             _grid.DataSource = null;
 
-            MessageBox.Show("Подключение сброшено. Выберите новый репозиторий и нажмите 'Подключиться'.");
+            MessageBox.Show("Подключение сброшено. Выберите новый репозиторий и нажмите 'Подключиться'.",
+                          "Информация", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         /// <summary>
-        /// Включает/выключает элементы управления в зависимости от состояния подключения
+        /// Удаляет базу данных после подтверждения пользователя
+        /// </summary>
+        private void DeleteDbBtn_Click(object sender, EventArgs e)
+        {
+            if (_logic != null)
+            {
+                MessageBox.Show("Сначала сбросьте подключение перед удалением базы данных.",
+                              "Предупреждение", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var result = MessageBox.Show(
+                "Вы уверены, что хотите удалить базу данных? Все данные будут безвозвратно утеряны!",
+                "Подтверждение удаления БД",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+
+            if (result == DialogResult.Yes)
+            {
+                try
+                {
+                    var masterConnStr = @"Server=(LocalDB)\MSSQLLocalDB;Database=master;Trusted_Connection=True;TrustServerCertificate=True;";
+
+                    using (var conn = new SqlConnection(masterConnStr))
+                    {
+                        conn.Open();
+                        var sql = @"
+                            IF EXISTS (SELECT name FROM sys.databases WHERE name = 'LabGameItemsDb')
+                            BEGIN
+                                ALTER DATABASE LabGameItemsDb SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                                DROP DATABASE LabGameItemsDb;
+                            END";
+
+                        using (var command = new SqlCommand(sql, conn))
+                        {
+                            command.ExecuteNonQuery();
+                        }
+                    }
+
+                    MessageBox.Show("База данных успешно удалена. При следующем подключении будет создана новая база.",
+                                  "Удаление завершено", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Ошибка при удалении базы данных: {ex.Message}",
+                                  "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Включает или отключает элементы управления в зависимости от состояния подключения
         /// </summary>
         private void SetControlsEnabled(bool enabled)
         {
             foreach (Control control in Controls)
             {
-                if (control is FlowLayoutPanel panel)
+                if (control is Panel panel && panel.Dock == DockStyle.Bottom)
                 {
-                    if (panel.Dock == DockStyle.Bottom) 
+                    foreach (Control innerControl in panel.Controls)
                     {
-                        foreach (Control btn in panel.Controls)
+                        if (innerControl is FlowLayoutPanel flowPanel)
                         {
-                            if (btn is Button button && button != connectBtn)
+                            foreach (Control btn in flowPanel.Controls)
                             {
-                                button.Enabled = enabled;
+                                if (btn is Button button && button.Text != "Удалить БД")
+                                {
+                                    button.Enabled = enabled;
+                                }
                             }
                         }
                     }
@@ -220,129 +293,235 @@ namespace UI.WinForms
         }
 
         /// <summary>
-        /// Загружает данные через логику и привязывает к таблице (объединенный вариант).
+        /// Загружает данные из базы данных и отображает их в таблице.
         /// </summary>
         private void LoadData()
         {
             if (_logic == null) return;
-            var list = _logic.GetAll().ToList();
-            _bindingList = new BindingList<GameItem>(list);
-            _columnsConfigured = false;
-            _grid.DataSource = _bindingList;
+
+            try
+            {
+                var list = _logic.GetAll().ToList();
+                _bindingList = new BindingList<GameItem>(list);
+                _columnsConfigured = false;
+                _grid.DataSource = _bindingList;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Ошибка при загрузке данных: {ex.Message}",
+                              "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
-        private void Grid_DataBindingComplete(object? sender, DataGridViewBindingCompleteEventArgs e)
+        private void Grid_DataBindingComplete(object sender, DataGridViewBindingCompleteEventArgs e)
         {
             if (_columnsConfigured) return;
             ConfigureColumns();
             _columnsConfigured = true;
         }
 
+        /// <summary>
+        /// Настраивает отображение колонок таблицы после привязки данных.
+        /// </summary>
         private void ConfigureColumns()
         {
-            var idCol = _grid.Columns.Cast<DataGridViewColumn>()
-                .FirstOrDefault(c => string.Equals(c.DataPropertyName, "ID", StringComparison.OrdinalIgnoreCase));
-            if (idCol != null) idCol.Visible = false;
-
-            var descCol = _grid.Columns.Cast<DataGridViewColumn>()
-                .FirstOrDefault(c => string.Equals(c.DataPropertyName, "Описание", StringComparison.OrdinalIgnoreCase));
-            if (descCol != null)
+            try
             {
-                descCol.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-                descCol.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
-                if (descCol.MinimumWidth < 180) descCol.MinimumWidth = 180;
-            }
+                var idCol = _grid.Columns.Cast<DataGridViewColumn>()
+                    .FirstOrDefault(c => string.Equals(c.DataPropertyName, "Id", StringComparison.OrdinalIgnoreCase));
+                if (idCol != null) idCol.Visible = false;
 
-            _grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
-            _grid.AutoResizeRows(DataGridViewAutoSizeRowsMode.AllCells);
-            _grid.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells);
+                var descCol = _grid.Columns.Cast<DataGridViewColumn>()
+                    .FirstOrDefault(c => string.Equals(c.DataPropertyName, "Description", StringComparison.OrdinalIgnoreCase));
+                if (descCol != null)
+                {
+                    descCol.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+                    descCol.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+                    descCol.MinimumWidth = 180;
+                }
+
+                _grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Ошибка при настройке колонок: {ex.Message}",
+                              "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
-        private GameItem? GetSelected()
+        /// <summary>
+        /// Возвращает выбранный в таблице предмет.
+        /// </summary>
+        private GameItem GetSelectedItem()
         {
-            if (_grid.CurrentRow?.DataBoundItem is GameItem gi) return gi;
+            if (_grid.SelectedRows.Count > 0 && _grid.SelectedRows[0].DataBoundItem is GameItem item)
+                return item;
             return null;
         }
 
         /// <summary>
-        /// Добавление: открывает форму редактирования и добавляет новый предмет (объединенный вариант).
+        /// Добавление: открывает форму редактирования и добавляет новый предмет.
         /// </summary>
-        private void AddBtn_Click(object? sender, EventArgs e)
+        private void AddBtn_Click(object sender, EventArgs e)
         {
-            if (_logic == null) { MessageBox.Show("Сначала подключитесь к репозиторию."); return; }
+            if (_logic == null)
+            {
+                MessageBox.Show("Сначала подключитесь к репозиторию.", "Информация",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
             var form = new FormEdit(null);
             if (form.ShowDialog() == DialogResult.OK && form.Item != null)
             {
-                _logic.Add(form.Item);
-                LoadData();
+                try
+                {
+                    _logic.Add(form.Item);
+                    LoadData();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Ошибка при добавлении: {ex.Message}", "Ошибка",
+                                  MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
 
         /// <summary>
-        /// Редактирование выбранного предмета (объединенный вариант).
+        /// Редактирование выбранного предмета.
         /// </summary>
-        private void EditBtn_Click(object? sender, EventArgs e)
+        private void EditBtn_Click(object sender, EventArgs e)
         {
-            if (_logic == null) { MessageBox.Show("Сначала подключитесь к репозиторию."); return; }
-            var sel = GetSelected();
-            if (sel == null) { MessageBox.Show("Выберите запись."); return; }
+            if (_logic == null)
+            {
+                MessageBox.Show("Сначала подключитесь к репозиторию.", "Информация",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var item = GetSelectedItem();
+            if (item == null)
+            {
+                MessageBox.Show("Выберите запись для редактирования.", "Информация",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
 
             var copy = new GameItem
             {
-                Id = sel.Id,
-                Name = sel.Name,
-                Type = sel.Type,
-                Rarity = sel.Rarity,
-                Price = sel.Price,
-                Quantity = sel.Quantity,
-                Description = sel.Description
+                Id = item.Id,
+                Name = item.Name,
+                Type = item.Type,
+                Rarity = item.Rarity,
+                Price = item.Price,
+                Quantity = item.Quantity,
+                Description = item.Description
             };
 
             var form = new FormEdit(copy);
             if (form.ShowDialog() == DialogResult.OK && form.Item != null)
             {
-                _logic.Update(form.Item);
-                LoadData();
+                try
+                {
+                    _logic.Update(form.Item);
+                    LoadData();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Ошибка при обновлении: {ex.Message}", "Ошибка",
+                                  MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
 
         /// <summary>
-        /// Удаление выбранного предмета (объединенный вариант).
+        /// Удаление выбранного предмета.
         /// </summary>
-        private void DelBtn_Click(object? sender, EventArgs e)
+        private void DelBtn_Click(object sender, EventArgs e)
         {
-            if (_logic == null) { MessageBox.Show("Сначала подключитесь к репозиторию."); return; }
-            var sel = GetSelected();
-            if (sel == null) { MessageBox.Show("Выберите запись."); return; }
-
-            if (MessageBox.Show($"Удалить {sel.Name}?", "Подтверждение", MessageBoxButtons.YesNo) == DialogResult.Yes)
+            if (_logic == null)
             {
-                _logic.Delete(sel.Id);
-                LoadData();
+                MessageBox.Show("Сначала подключитесь к репозиторию.", "Информация",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var item = GetSelectedItem();
+            if (item == null)
+            {
+                MessageBox.Show("Выберите запись для удаления.", "Информация",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var result = MessageBox.Show($"Удалить предмет '{item.Name}'?", "Подтверждение удаления",
+                                       MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+
+            if (result == DialogResult.Yes)
+            {
+                try
+                {
+                    _logic.Delete(item.Id);
+                    LoadData();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Ошибка при удалении: {ex.Message}", "Ошибка",
+                                  MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
 
         /// <summary>
-        /// Группировка по типу (из второго кода).
+        /// Группировка предметов по типу.
         /// </summary>
-        private void GroupBtn_Click(object? sender, EventArgs e)
+        private void GroupBtn_Click(object sender, EventArgs e)
         {
-            if (_logic == null) { MessageBox.Show("Сначала подключитесь к репозиторию."); return; }
+            if (_logic == null)
+            {
+                MessageBox.Show("Сначала подключитесь к репозиторию.", "Информация",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
 
-            var groups = _logic.GroupByType();
-            var lines = groups.Select(g => $"{g.Key}: {g.Value.Count}");
-            MessageBox.Show(string.Join(Environment.NewLine, lines), "Группировка по типу");
+            try
+            {
+                var groups = _logic.GroupByType();
+                var message = "Группировка по типам:\n\n" +
+                             string.Join(Environment.NewLine, groups.Select(g => $"{g.Key}: {g.Value.Count} предметов"));
+                MessageBox.Show(message, "Группировка по типу",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Ошибка при группировке: {ex.Message}", "Ошибка",
+                              MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         /// <summary>
-        /// Общая стоимость инвентаря (из второго кода).
+        /// Расчет общей стоимости инвентаря.
         /// </summary>
-        private void TotalBtn_Click(object? sender, EventArgs e)
+        private void TotalBtn_Click(object sender, EventArgs e)
         {
-            if (_logic == null) { MessageBox.Show("Сначала подключитесь к репозиторию."); return; }
+            if (_logic == null)
+            {
+                MessageBox.Show("Сначала подключитесь к репозиторию.", "Информация",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
 
-            var total = _logic.TotalInventoryValue();
-            MessageBox.Show($"Общая стоимость инвентаря: {total:C}", "Общая стоимость");
+            try
+            {
+                var total = _logic.TotalInventoryValue();
+                MessageBox.Show($"Общая стоимость инвентаря: {total:C}", "Общая стоимость",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Ошибка при расчете стоимости: {ex.Message}", "Ошибка",
+                              MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
     }
 }
